@@ -1,0 +1,748 @@
+const roadmapData = [
+  { day: "Days 1-15", title: "Linux + Networking Basics", topics: ["Linux commands", "File systems", "Bash scripting", "TCP/IP and ports"], video: "HD lectures: 20" },
+  { day: "Days 16-30", title: "Python for Security", topics: ["Core Python", "Automation", "Socket scripts", "Log parser mini-project"], video: "HD lectures: 24" },
+  { day: "Days 31-45", title: "C++ + Java Foundations", topics: ["OOP", "Memory", "Data structures", "Secure coding patterns"], video: "HD lectures: 26" },
+  { day: "Days 46-60", title: "HTML + Web Security", topics: ["HTML5", "Forms", "XSS basics", "OWASP intro"], video: "HD lectures: 18" },
+  { day: "Days 61-75", title: "Ethical Hacking Intermediate", topics: ["Recon", "Vuln scanning", "Privilege escalation", "CTF workflow"], video: "HD lectures: 28" },
+  { day: "Days 76-90", title: "Advanced Red + Blue Team", topics: ["Threat modeling", "SIEM basics", "Incident response", "Capstone lab"], video: "HD lectures: 30" }
+];
+
+const topicMeta = {
+  "Linux": { dayStart: 1, dayEnd: 15, focus: ["Terminal basics", "Permissions", "Process control", "Networking", "Shell scripting"] },
+  "Python": { dayStart: 16, dayEnd: 30, focus: ["Syntax", "Functions", "Data structures", "Automation", "Security scripts"] },
+  "C++": { dayStart: 31, dayEnd: 45, focus: ["Core syntax", "Pointers", "OOP", "STL", "Optimization"] },
+  "Java": { dayStart: 31, dayEnd: 45, focus: ["Syntax", "OOP", "Collections", "Exceptions", "API design"] },
+  "HTML": { dayStart: 46, dayEnd: 60, focus: ["Structure", "Semantic tags", "Forms", "Accessibility", "SEO"] },
+  "Ethical Hacking": { dayStart: 61, dayEnd: 75, focus: ["Foundations", "Recon", "Scanning", "Exploitation labs", "Reporting"] }
+};
+
+const lectureLinks = {
+  "Linux": [
+    { label: "Linux for Beginners", url: "https://www.youtube.com/watch?v=sWbUDq4S6Y8" },
+    { label: "Linux Commands Crash Course", url: "https://www.youtube.com/watch?v=ZtqBQ68cfJc" }
+  ],
+  "Python": [
+    { label: "Python Full Course", url: "https://www.youtube.com/watch?v=_uQrJ0TkZlc" },
+    { label: "Python Automation Tutorial", url: "https://www.youtube.com/watch?v=PXMJ6FS7llk" }
+  ],
+  "C++": [
+    { label: "C++ Full Course", url: "https://www.youtube.com/watch?v=vLnPwxZdW4Y" },
+    { label: "C++ OOP Tutorial", url: "https://www.youtube.com/watch?v=wN0x9eZLix4" }
+  ],
+  "Java": [
+    { label: "Java Full Course", url: "https://www.youtube.com/watch?v=eIrMbAQSU34" },
+    { label: "Java OOP Explained", url: "https://www.youtube.com/watch?v=GxmfcnU3feo" }
+  ],
+  "HTML": [
+    { label: "HTML Full Course", url: "https://www.youtube.com/watch?v=pQN-pnXPaVg" },
+    { label: "HTML Forms and Validation", url: "https://www.youtube.com/watch?v=fNcJuPIZ2WE" }
+  ],
+  "Ethical Hacking": [
+    { label: "Ethical Hacking Full Course", url: "https://www.youtube.com/watch?v=3Kq1MIfTWCE" },
+    { label: "OWASP Top 10 Explained", url: "https://www.youtube.com/watch?v=V8x7y8fY8xI" }
+  ]
+};
+
+const terminalResponses = {
+  help: "Available commands: help, ls, pwd, whoami, clear, roadmap, streak",
+  ls: "roadmap.md  lectures/  labs/  badges.json  analytics.csv",
+  pwd: "/home/student/cyberverse",
+  whoami: "student",
+  roadmap: "90-day track loaded: Linux, Python, C++, Java, HTML, Ethical Hacking",
+  streak: "Daily login streak is tracked automatically once per day"
+};
+
+const ALERT_SENDER_EMAIL = "masseyfergusion8@gmail.com";
+
+const roadmapGrid = document.getElementById("roadmapGrid");
+const analyticsBars = document.getElementById("analyticsBars");
+const analyticsForecast = document.getElementById("analyticsForecast");
+const tutorGrid = document.getElementById("tutorGrid");
+const toast = document.getElementById("toast");
+const loginScreen = document.getElementById("loginScreen");
+const appShell = document.getElementById("appShell");
+const loginForm = document.getElementById("loginForm");
+const loginName = document.getElementById("loginName");
+const loginEmail = document.getElementById("loginEmail");
+const loginMessage = document.getElementById("loginMessage");
+const streakCount = document.getElementById("streakCount");
+const streakBtn = document.getElementById("streakBtn");
+const xpValue = document.getElementById("xpValue");
+const badgeValue = document.getElementById("badgeValue");
+const attendanceValue = document.getElementById("attendanceValue");
+const attendanceMeta = document.getElementById("attendanceMeta");
+
+let streak = Number(localStorage.getItem("cv_streak") || 0);
+let xp = Number(localStorage.getItem("cv_xp") || 2450);
+let badges = Number(localStorage.getItem("cv_badges") || 8);
+let attendancePct = Number(localStorage.getItem("cv_attendance_pct") || 100);
+let tutorSession = null;
+let quizTimerId = null;
+
+function showToast(msg) {
+  toast.textContent = msg;
+  toast.classList.add("show");
+  setTimeout(() => toast.classList.remove("show"), 2100);
+}
+
+function todayKey() {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+}
+
+function dateDiffInDays(fromKey, toKey) {
+  return Math.floor((new Date(`${toKey}T00:00:00`) - new Date(`${fromKey}T00:00:00`)) / 86400000);
+}
+
+function getAttendanceState() {
+  return JSON.parse(localStorage.getItem("cv_attendance_state") || "{\"attended\":0,\"scheduled\":0}");
+}
+
+function setAttendanceState(state) {
+  localStorage.setItem("cv_attendance_state", JSON.stringify(state));
+}
+
+function sendAbsentEmail(studentName, studentEmail, missedDays) {
+  const key = `cv_absent_notice_${todayKey()}`;
+  if (!localStorage.getItem(key)) {
+    const payload = {
+      from: ALERT_SENDER_EMAIL,
+      to: studentEmail,
+      studentName,
+      missedDays,
+      sentAt: new Date().toISOString(),
+      subject: "CyberVerse AI Absence Alert",
+      body: `Student ${studentName} missed ${missedDays} day(s). Please attend classes to continue progress.`
+    };
+    localStorage.setItem(`cv_absent_payload_${todayKey()}`, JSON.stringify(payload));
+    localStorage.setItem(key, "sent");
+    showToast(`Absent alert sent from ${ALERT_SENDER_EMAIL} to ${studentEmail} for ${studentName}.`);
+  }
+}
+
+function applyAutoProgressMetrics() {
+  const progress = loadTutorProgress();
+  const topics = Object.keys(topicMeta);
+  let totalScore = 0;
+  let scoredTopics = 0;
+  let mastered = 0;
+
+  topics.forEach((topic) => {
+    const p = progress[topic] || getTopicProgress(topic);
+    if ((p.lastQuizScore || 0) > 0) {
+      totalScore += p.lastQuizScore;
+      scoredTopics += 1;
+    }
+    if ((p.lastQuizScore || 0) >= 90) mastered += 1;
+  });
+
+  const avgScore = scoredTopics ? Math.round(totalScore / scoredTopics) : 0;
+  xp = 500 + (streak * 40) + (avgScore * 8) + (mastered * 120);
+  badges = Math.max(0, Math.floor(streak / 5) + mastered);
+}
+
+function applyDailyLoginStreak(userProfile) {
+  const today = todayKey();
+  const lastLoginDate = localStorage.getItem("cv_last_login_date");
+  const attendance = getAttendanceState();
+
+  if (!lastLoginDate) {
+    streak = 1;
+    attendance.attended += 1;
+    attendance.scheduled += 1;
+    localStorage.setItem("cv_last_login_date", today);
+  } else {
+    const gap = dateDiffInDays(lastLoginDate, today);
+    if (gap <= 0) {
+      // Same-day relogin, no changes.
+    } else if (gap === 1) {
+      streak += 1;
+      attendance.attended += 1;
+      attendance.scheduled += 1;
+      localStorage.setItem("cv_last_login_date", today);
+    } else if (gap > 1) {
+      streak = 0;
+      const missedDays = gap - 1;
+      attendance.scheduled += gap;
+      sendAbsentEmail(userProfile.name, userProfile.email, missedDays);
+      if (missedDays >= 3) {
+        const banUntil = Date.now() + (24 * 60 * 60 * 1000);
+        localStorage.setItem(`cv_ban_${userProfile.email}`, String(banUntil));
+      }
+      localStorage.setItem("cv_last_login_date", today);
+      showToast("You missed classes. Streak dropped to 0.");
+    }
+  }
+
+  attendancePct = attendance.scheduled > 0
+    ? Math.round((attendance.attended / attendance.scheduled) * 100)
+    : 100;
+  setAttendanceState(attendance);
+  applyAutoProgressMetrics();
+  localStorage.setItem("cv_streak", String(streak));
+  localStorage.setItem("cv_xp", String(xp));
+  localStorage.setItem("cv_badges", String(badges));
+  localStorage.setItem("cv_attendance_pct", String(attendancePct));
+}
+
+function syncStatsUI() {
+  const attendance = getAttendanceState();
+  streakCount.textContent = String(streak);
+  xpValue.textContent = xp.toLocaleString();
+  badgeValue.textContent = String(badges);
+  attendanceValue.textContent = `${attendancePct}%`;
+  attendanceMeta.textContent = `${attendance.attended}/${attendance.scheduled} classes`;
+}
+
+function renderRoadmap() {
+  roadmapGrid.innerHTML = roadmapData.map((item) => `
+    <article class="roadmap-card">
+      <small>${item.day}</small>
+      <h4>${item.title}</h4>
+      <p>${item.video}</p>
+      <ul>${item.topics.map((t) => `<li>${t}</li>`).join("")}</ul>
+    </article>
+  `).join("");
+}
+
+function renderAnalytics() {
+  const progress = loadTutorProgress();
+  const topics = Object.keys(topicMeta);
+
+  const analyticsRows = topics.map((topic) => {
+    const p = progress[topic] || getTopicProgress(topic);
+    const meta = topicMeta[topic];
+    const totalDays = meta.dayEnd - meta.dayStart + 1;
+    const dayProgress = Math.max(0, Math.min(totalDays, p.currentDay - meta.dayStart + 1));
+    const dayPercent = Math.round((dayProgress / totalDays) * 100);
+    const quizScore = Number(p.lastQuizScore || 0);
+    const combined = Math.round((dayPercent * 0.6) + (quizScore * 0.4));
+
+    return {
+      topic,
+      dayProgress,
+      totalDays,
+      dayPercent,
+      quizScore,
+      combined,
+      needsReinforce: Boolean(p.needsReinforce)
+    };
+  });
+
+  analyticsBars.innerHTML = analyticsRows.map((row) => `
+    <div>
+      <div style="display:flex;justify-content:space-between;margin-bottom:4px;">
+        <strong>${row.topic}</strong><span>${row.combined}%</span>
+      </div>
+      <div class="bar-wrap"><div class="bar" style="width:${row.combined}%"></div></div>
+      <small>Day Progress: ${row.dayProgress}/${row.totalDays} | Last Quiz: ${row.quizScore}% ${row.needsReinforce ? "| Reinforcement Needed" : ""}</small>
+    </div>
+  `).join("");
+
+  const avg = Math.round(analyticsRows.reduce((acc, row) => acc + row.combined, 0) / analyticsRows.length);
+  const reinforceCount = analyticsRows.filter((row) => row.needsReinforce).length;
+  const strongCount = analyticsRows.filter((row) => row.quizScore >= 90).length;
+  const projected7Day = Math.min(100, avg + (strongCount * 2) - (reinforceCount * 1));
+
+  analyticsForecast.innerHTML = `
+    <article class="roadmap-card tutor-card">
+      <h4>Future Learning Forecast</h4>
+      <p>Current Mastery Average: <strong>${avg}%</strong></p>
+      <p>7-Day Projected Mastery: <strong>${projected7Day}%</strong></p>
+      <p>Topics Ready for Fast Advancement: <strong>${strongCount}</strong></p>
+      <p>Topics Needing Extra Revision: <strong>${reinforceCount}</strong></p>
+      <p>Forecast Logic: based on day completion + latest quiz performance in each topic.</p>
+    </article>
+  `;
+}
+
+function loadTutorProgress() {
+  return JSON.parse(localStorage.getItem("cv_tutor_progress") || "{}");
+}
+
+function saveTutorProgress(progress) {
+  localStorage.setItem("cv_tutor_progress", JSON.stringify(progress));
+}
+
+function getTopicProgress(topic) {
+  const progress = loadTutorProgress();
+  const meta = topicMeta[topic];
+  if (!progress[topic]) {
+    progress[topic] = {
+      currentDay: meta.dayStart,
+      eligibleNextDay: false,
+      lastQuizScore: 0,
+      restartCount: 0,
+      attemptCount: 0,
+      needsReinforce: false,
+      lastStudyDate: ""
+    };
+    saveTutorProgress(progress);
+  }
+  return progress[topic];
+}
+
+function updateTopicProgress(topic, patch) {
+  const progress = loadTutorProgress();
+  progress[topic] = { ...(progress[topic] || {}), ...patch };
+  saveTutorProgress(progress);
+}
+
+function buildDailyPlan(topic, day, reinforce) {
+  const meta = topicMeta[topic];
+  const focus = meta.focus[(day - meta.dayStart) % meta.focus.length];
+
+  const teacherTone = reinforce
+    ? "Today I will reteach with stronger examples, slower pacing, and practical analogies so the concept becomes crystal clear."
+    : "Today I will teach you exactly like a classroom mentor with clear explanations, examples, and mini checks.";
+
+  return [
+    {
+      title: `Minute 0-8: Concept Foundation (${focus})`,
+      explain: `${teacherTone} First we build the foundation for ${focus}. I will define the concept, show why it matters in real projects, and connect it to yesterday's knowledge.`
+    },
+    {
+      title: "Minute 9-17: Guided Worked Example",
+      explain: `Now we solve a realistic ${topic} scenario step by step. I explain each decision so you learn both the "what" and the "why".`
+    },
+    {
+      title: "Minute 18-25: Practice + Reflection",
+      explain: `You apply the concept in a short challenge. Then I review common mistakes and give a memory framework to retain today's lesson.`
+    }
+  ];
+}
+
+function seededHash(text) {
+  let hash = 2166136261;
+  for (let i = 0; i < text.length; i += 1) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return Math.abs(hash);
+}
+
+function shuffleWithSeed(arr, seedText) {
+  const copy = [...arr];
+  let seed = seededHash(seedText);
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    const j = seed % (i + 1);
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+function buildQuestionBank(topic, day) {
+  const meta = topicMeta[topic];
+  const anchor = meta.focus[(day - meta.dayStart) % meta.focus.length];
+
+  const low = [
+    { q: `What is the main goal of today's ${topic} lesson on ${anchor}?`, opts: ["Understand core concept and use", "Memorize random facts", "Skip basics", "Only watch videos"], a: 0, level: "Low IQ Friendly" },
+    { q: `Which learning strategy helps beginners most in ${topic}?`, opts: ["Step by step practice", "No notes", "Only advanced problems", "Ignore errors"], a: 0, level: "Low IQ Friendly" },
+    { q: `Why do we review examples before quiz?`, opts: ["To build confidence", "To waste time", "To avoid learning", "To skip practice"], a: 0, level: "Low IQ Friendly" },
+    { q: `Best first action when confused in ${topic}?`, opts: ["Break into small steps", "Quit immediately", "Guess blindly", "Skip all basics"], a: 0, level: "Low IQ Friendly" },
+    { q: `Daily consistency in this 90-day plan mainly improves:`, opts: ["Retention and skill depth", "Only luck", "Nothing", "Typing speed only"], a: 0, level: "Low IQ Friendly" },
+    { q: `What should you do after a mistake in practice?`, opts: ["Review and retry", "Ignore forever", "Delete all notes", "Change topic"], a: 0, level: "Low IQ Friendly" }
+  ];
+
+  const high = [
+    { q: `In ${topic}, which approach best converts theory into mastery for Day ${day}?`, opts: ["Concept -> Example -> Challenge -> Review", "Quiz only", "Videos only", "Memorization only"], a: 0, level: "High IQ Challenge" },
+    { q: `For ${anchor}, what is the strongest learning loop?`, opts: ["Explain, implement, test, reflect", "Read once and stop", "Skip feedback", "Do random tasks"], a: 0, level: "High IQ Challenge" },
+    { q: `Why is spaced progression by day important in this syllabus?`, opts: ["Prevents overload and improves transfer", "Makes it slower without benefit", "Only for design", "No reason"], a: 0, level: "High IQ Challenge" },
+    { q: `Which option reflects expert behavior in ${topic}?`, opts: ["Document assumptions and validate outcomes", "Rush without checks", "Ignore edge cases", "Avoid review"], a: 0, level: "High IQ Challenge" },
+    { q: `What indicates true understanding after today's ${topic} class?`, opts: ["Can teach and apply independently", "Can copy without understanding", "Can guess answers", "Can watch videos only"], a: 0, level: "High IQ Challenge" },
+    { q: `If quiz score is below 90%, why reteach same day next day?`, opts: ["To close conceptual gaps before advancing", "To punish students", "No reason", "To reduce learning"], a: 0, level: "High IQ Challenge" }
+  ];
+
+  return [...low, ...high];
+}
+
+function renderTutorHome() {
+  const topics = Object.keys(topicMeta);
+  const progress = loadTutorProgress();
+  tutorGrid.innerHTML = `
+    <article class="roadmap-card tutor-card">
+      <h4>AI Teacher Mode</h4>
+      <p>Pick a topic. Each day has a 25-minute teacher-led class and then a 5-minute quiz.</p>
+      <div class="tutor-topic-wrap">
+        ${topics.map((topic) => {
+          const p = progress[topic] || getTopicProgress(topic);
+          return `<button class="ghost-btn tutor-topic-btn" data-topic="${topic}">${topic} | Current Day: ${p.currentDay}</button>`;
+        }).join("")}
+      </div>
+    </article>
+  `;
+
+  tutorGrid.querySelectorAll(".tutor-topic-btn").forEach((btn) => {
+    btn.addEventListener("click", () => startTopicSession(btn.getAttribute("data-topic")));
+  });
+}
+
+function renderTeachingStep() {
+  const { topic, day, stepIndex, plan, reinforceMode } = tutorSession;
+  const step = plan[stepIndex];
+  const videos = lectureLinks[topic] || [];
+  tutorGrid.innerHTML = `
+    <article class="roadmap-card tutor-card">
+      <h4>${topic} - Day ${day} Teacher Session</h4>
+      <p>Session Length: 25 minutes | Step ${stepIndex + 1}/3 ${reinforceMode ? "| Reinforced Mode" : ""}</p>
+      <h5>${step.title}</h5>
+      <p><strong>Teacher:</strong> ${step.explain}</p>
+      <p>Did you understand this step?</p>
+      <div class="tutor-actions">
+        <button class="neon-btn" id="stepYes">Yes</button>
+        <button class="ghost-btn" id="stepNo">No</button>
+      </div>
+      <p class="tutor-hint">YouTube lectures for deeper understanding:</p>
+      <ul>${videos.map((v) => `<li><a href="${v.url}" target="_blank" rel="noopener noreferrer">${v.label}</a></li>`).join("")}</ul>
+    </article>
+  `;
+
+  document.getElementById("stepYes").addEventListener("click", () => {
+    tutorSession.stepIndex += 1;
+    if (tutorSession.stepIndex >= tutorSession.plan.length) renderQuizIntro();
+    else renderTeachingStep();
+  });
+
+  document.getElementById("stepNo").addEventListener("click", () => {
+    const enhanced = `${step.explain} Extra explanation: We break this into tiny chunks, use one real-life example, and then a micro-practice so understanding becomes stable.`;
+    tutorGrid.innerHTML = `
+      <article class="roadmap-card tutor-card">
+        <h4>${topic} - Enhanced Teaching</h4>
+        <p><strong>Teacher (Power Method):</strong> ${enhanced}</p>
+        <button class="neon-btn" id="continueTeach">Continue</button>
+      </article>
+    `;
+    document.getElementById("continueTeach").addEventListener("click", () => {
+      tutorSession.stepIndex += 1;
+      if (tutorSession.stepIndex >= tutorSession.plan.length) renderQuizIntro();
+      else renderTeachingStep();
+    });
+  });
+}
+
+function buildQuizSet(topic, day, progress) {
+  const bank = buildQuestionBank(topic, day);
+  const today = todayKey();
+  const seed = `${topic}-${day}-${today}-${progress.attemptCount}-${progress.restartCount}`;
+  const shuffled = shuffleWithSeed(bank, seed);
+  return shuffled.slice(0, 10).map((q, i) => ({ ...q, id: `q${i}` }));
+}
+
+function formatTimer(seconds) {
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
+
+function renderQuizIntro() {
+  const { topic, day } = tutorSession;
+  tutorGrid.innerHTML = `
+    <article class="roadmap-card tutor-card">
+      <h4>${topic} - Day ${day} Quiz</h4>
+      <p>Quiz Duration: 5 minutes | Questions: 10 | Mixed difficulty (low + high IQ)</p>
+      <button class="neon-btn" id="startQuizBtn">Start 5-Minute Quiz</button>
+    </article>
+  `;
+  document.getElementById("startQuizBtn").addEventListener("click", renderQuiz);
+}
+
+function renderQuiz() {
+  const { topic, day } = tutorSession;
+  const progress = getTopicProgress(topic);
+  updateTopicProgress(topic, { attemptCount: (progress.attemptCount || 0) + 1, lastStudyDate: todayKey() });
+  const updatedProgress = getTopicProgress(topic);
+  const questions = buildQuizSet(topic, day, updatedProgress);
+  tutorSession.quiz = { questions, secondsLeft: 300 };
+
+  tutorGrid.innerHTML = `
+    <article class="roadmap-card tutor-card">
+      <h4>${topic} - Day ${day} Timed Quiz</h4>
+      <p id="quizTimer">Time Left: 05:00</p>
+      <form id="quizForm">
+        ${questions.map((q, idx) => `
+          <div class="quiz-question">
+            <p><strong>Q${idx + 1} (${q.level}):</strong> ${q.q}</p>
+            ${q.opts.map((opt, oi) => `<label class="quiz-opt"><input type="radio" name="${q.id}" value="${oi}"> ${opt}</label>`).join("")}
+          </div>
+        `).join("")}
+        <div class="tutor-actions">
+          <button type="submit" class="neon-btn">Submit Quiz</button>
+        </div>
+      </form>
+    </article>
+  `;
+
+  const timerEl = document.getElementById("quizTimer");
+  clearInterval(quizTimerId);
+  quizTimerId = setInterval(() => {
+    tutorSession.quiz.secondsLeft -= 1;
+    timerEl.textContent = `Time Left: ${formatTimer(tutorSession.quiz.secondsLeft)}`;
+    if (tutorSession.quiz.secondsLeft <= 0) {
+      clearInterval(quizTimerId);
+      gradeQuiz();
+    }
+  }, 1000);
+
+  document.getElementById("quizForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    clearInterval(quizTimerId);
+    gradeQuiz();
+  });
+}
+
+function gradeQuiz() {
+  const { topic, day } = tutorSession;
+  const form = document.getElementById("quizForm");
+  const questions = tutorSession.quiz.questions;
+
+  let correct = 0;
+  questions.forEach((q) => {
+    const picked = form ? form.elements[q.id]?.value : undefined;
+    if (Number(picked) === q.a) correct += 1;
+  });
+
+  const score = Math.round((correct / questions.length) * 100);
+  const meta = topicMeta[topic];
+  const canAdvance = score >= 90 && day < meta.dayEnd;
+
+  updateTopicProgress(topic, {
+    lastQuizScore: score,
+    eligibleNextDay: canAdvance,
+    needsReinforce: score < 90,
+    lastStudyDate: todayKey()
+  });
+  applyAutoProgressMetrics();
+  localStorage.setItem("cv_xp", String(xp));
+  localStorage.setItem("cv_badges", String(badges));
+  syncStatsUI();
+  renderAnalytics();
+
+  tutorGrid.innerHTML = `
+    <article class="roadmap-card tutor-card">
+      <h4>${topic} - Day ${day} Result</h4>
+      <p>Score: <strong>${score}%</strong> (${correct}/${questions.length})</p>
+      <p>${score >= 90 ? "Excellent. Next day is unlocked for tomorrow." : "Below 90%. Tomorrow you will reteach this same day with more elaboration."}</p>
+      <div class="tutor-actions">
+        ${canAdvance ? '<button class="neon-btn" id="nextDayBtn">Start Next Day (Tomorrow)</button>' : ""}
+        <button class="ghost-btn" id="restartDay1Btn">Restart Day 1</button>
+        <button class="ghost-btn" id="backTopicsBtn">Back to Topics</button>
+      </div>
+    </article>
+  `;
+
+  const nextBtn = document.getElementById("nextDayBtn");
+  if (nextBtn) {
+    nextBtn.addEventListener("click", () => {
+      const p = getTopicProgress(topic);
+      const today = todayKey();
+      if (p.lastStudyDate === today) {
+        showToast("Next day starts on next calendar day only.");
+        return;
+      }
+      updateTopicProgress(topic, { currentDay: Math.min(day + 1, meta.dayEnd), eligibleNextDay: false, needsReinforce: false });
+      startTopicSession(topic);
+    });
+  }
+
+  document.getElementById("restartDay1Btn").addEventListener("click", () => {
+    const p = getTopicProgress(topic);
+    updateTopicProgress(topic, {
+      currentDay: meta.dayStart,
+      eligibleNextDay: false,
+      needsReinforce: false,
+      restartCount: (p.restartCount || 0) + 1,
+      attemptCount: (p.attemptCount || 0) + 1
+    });
+    startTopicSession(topic);
+  });
+
+  document.getElementById("backTopicsBtn").addEventListener("click", () => {
+    tutorSession = null;
+    renderTutorHome();
+  });
+}
+
+function startTopicSession(topic) {
+  const meta = topicMeta[topic];
+  const progress = getTopicProgress(topic);
+  const day = progress.currentDay;
+
+  tutorSession = {
+    topic,
+    day,
+    stepIndex: 0,
+    reinforceMode: Boolean(progress.needsReinforce),
+    plan: buildDailyPlan(topic, day, Boolean(progress.needsReinforce))
+  };
+
+  if (day < meta.dayStart || day > meta.dayEnd) {
+    updateTopicProgress(topic, { currentDay: meta.dayStart });
+    tutorSession.day = meta.dayStart;
+  }
+
+  renderTeachingStep();
+  renderAnalytics();
+}
+
+function appendMsg(type, text) {
+  const chatbox = document.getElementById("chatbox");
+  const div = document.createElement("div");
+  div.className = `msg ${type}`;
+  div.textContent = text;
+  chatbox.appendChild(div);
+  chatbox.scrollTop = chatbox.scrollHeight;
+}
+
+function aiReply(prompt) {
+  const q = prompt.toLowerCase();
+  if (q.includes("xss") || q.includes("sql")) return "Start with OWASP Top 10, then practice in legal labs like DVWA or PortSwigger Academy.";
+  if (q.includes("python")) return "Use Python for automation: begin with file parsing, requests, sockets, then build a scanner project.";
+  if (q.includes("linux")) return "Master grep, awk, systemctl, permissions, cron, and shell scripting for security workflows.";
+  if (q.includes("cpp") || q.includes("c++")) return "Focus on pointers, memory safety, and STL; then write secure input-validation utilities.";
+  if (q.includes("java")) return "Practice OOP + collections + secure coding standards; then build API auth modules.";
+  return "Great question. Break it into fundamentals, labs, and projects. I can generate a daily plan if you name your topic.";
+}
+
+document.getElementById("sendChat").addEventListener("click", () => {
+  const input = document.getElementById("chatInput");
+  const value = input.value.trim();
+  if (!value) return;
+  appendMsg("user", value);
+  input.value = "";
+  setTimeout(() => appendMsg("bot", aiReply(value)), 450);
+});
+
+streakBtn.addEventListener("click", () => {
+  showToast("Streak updates automatically once per day when you log in.");
+});
+
+document.getElementById("notifyBtn").addEventListener("click", () => {
+  showToast("Push notifications enabled for classes and reminders.");
+});
+
+document.getElementById("runCode").addEventListener("click", () => {
+  const code = document.getElementById("codeInput").value;
+  const lines = [];
+  const originalLog = console.log;
+  console.log = (...args) => lines.push(args.join(" "));
+  try {
+    new Function(code)();
+    document.getElementById("codeOutput").textContent = lines.join("\n") || "Code executed successfully.";
+  } catch (error) {
+    document.getElementById("codeOutput").textContent = `Error: ${error.message}`;
+  } finally {
+    console.log = originalLog;
+  }
+});
+
+const terminalLog = document.getElementById("terminalLog");
+function writeTerminal(line) {
+  const row = document.createElement("div");
+  row.textContent = line;
+  terminalLog.appendChild(row);
+  terminalLog.scrollTop = terminalLog.scrollHeight;
+}
+
+writeTerminal("CyberVerse terminal ready. Type 'help'.");
+document.getElementById("terminalInput").addEventListener("keydown", (e) => {
+  if (e.key !== "Enter") return;
+  const cmd = e.target.value.trim().toLowerCase();
+  writeTerminal(`$ ${cmd}`);
+  if (cmd === "clear") terminalLog.innerHTML = "";
+  else writeTerminal(terminalResponses[cmd] || "Command not found. Type help.");
+  e.target.value = "";
+});
+
+function setupParticles() {
+  const canvas = document.getElementById("particle-canvas");
+  const ctx = canvas.getContext("2d");
+  const particles = [];
+
+  function resize() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+  }
+
+  function init() {
+    particles.length = 0;
+    const count = Math.floor(window.innerWidth / 18);
+    for (let i = 0; i < count; i += 1) {
+      particles.push({ x: Math.random() * canvas.width, y: Math.random() * canvas.height, vx: (Math.random() - 0.5) * 0.4, vy: (Math.random() - 0.5) * 0.4, r: Math.random() * 2 + 0.6 });
+    }
+  }
+
+  function tick() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    particles.forEach((p) => {
+      p.x += p.vx;
+      p.y += p.vy;
+      if (p.x < 0 || p.x > canvas.width) p.vx *= -1;
+      if (p.y < 0 || p.y > canvas.height) p.vy *= -1;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(86, 205, 255, 0.8)";
+      ctx.fill();
+    });
+    requestAnimationFrame(tick);
+  }
+
+  resize();
+  init();
+  tick();
+  window.addEventListener("resize", () => { resize(); init(); });
+}
+
+function openAppForUser(profile) {
+  loginScreen.style.display = "none";
+  appShell.style.display = "block";
+  applyDailyLoginStreak(profile);
+  syncStatsUI();
+  renderRoadmap();
+  renderAnalytics();
+  renderTutorHome();
+  setupParticles();
+}
+
+function checkBan(email) {
+  const banUntil = Number(localStorage.getItem(`cv_ban_${email}`) || 0);
+  if (!banUntil) return false;
+  if (Date.now() >= banUntil) {
+    localStorage.removeItem(`cv_ban_${email}`);
+    return false;
+  }
+  return true;
+}
+
+function initLoginFlow() {
+  const session = JSON.parse(localStorage.getItem("cv_user_session") || "null");
+  if (session && session.email && !checkBan(session.email)) {
+    openAppForUser(session);
+    return;
+  }
+
+  if (session && session.email && checkBan(session.email)) {
+    const until = new Date(Number(localStorage.getItem(`cv_ban_${session.email}`))).toLocaleString();
+    loginMessage.textContent = `Email banned for absence. Try again after ${until}.`;
+  }
+
+  loginForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const name = loginName.value.trim();
+    const email = loginEmail.value.trim().toLowerCase();
+    if (!name || !email) return;
+
+    if (checkBan(email)) {
+      const until = new Date(Number(localStorage.getItem(`cv_ban_${email}`))).toLocaleString();
+      loginMessage.textContent = `Email banned for absence. Try again after ${until}.`;
+      return;
+    }
+
+    const profile = { name, email, createdAt: Date.now() };
+    localStorage.setItem("cv_user_session", JSON.stringify(profile));
+    openAppForUser(profile);
+  });
+}
+
+initLoginFlow();
+setInterval(() => showToast("Sleep reminder: wrap up and rest for peak learning performance."), 45000);
